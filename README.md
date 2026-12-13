@@ -17,7 +17,7 @@ Features include:
 - See how much disk space each installed version uses (a sortable Size column, read from the registry's file lists), with totals in the Installed and Inactive headers.
 - Filter the Installed tab to leaf ports, the ones no other installed port depends on and that are safe to remove.
 - Clean a port's work directory and downloaded distfiles from its detail pane or context menu, or clean every installed port at once from Settings → Health.
-- Run `port diagnose`, check registry integrity, and launch `port reclaim` in Terminal.
+- Run `port diagnose`, check registry integrity, and launch `port reclaim` in Terminal. Diagnose includes the configured MacPorts `bin` and `sbin` directories in its own PATH; it does not check your shell's PATH.
 - See when the ports tree was last synced under the Available and Outdated lists, with a warning and a Sync Now button when it is more than a week old.
 - Show the number of outdated ports on the Dock icon, and optionally get a notification when a sync finds new updates (both set in Settings → General; notifications need the packaged app).
 - Check GitHub's public releases list for a new version of the app once a day or from the app menu (Check for Updates…), with an option to include pre-releases. Updates are not installed automatically: View Release opens the download page. The daily check can be turned off in Settings → General.

@@ -28,7 +28,7 @@ struct HelpView: View {
         section(
           "Health",
           [
-            "The Health pane in Settings (⌘,) runs `port diagnose` and lists any warnings, and checks the registry database. Reclaim in Terminal opens Terminal running `sudo port reclaim`, which asks before removing anything."
+            "The Health pane in Settings (⌘,) runs `port diagnose` and lists any warnings, and checks the registry database. Diagnose includes the configured MacPorts bin and sbin directories in its own PATH; it does not check your shell's PATH. Reclaim in Terminal opens Terminal running `sudo port reclaim`, which asks before removing anything."
           ])
         section(
           "Selections",
