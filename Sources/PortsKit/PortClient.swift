@@ -301,7 +301,20 @@ public struct PortClient: Sendable {
   /// Runs `port diagnose` and returns its findings; warnings arrive on
   /// stderr, so both streams are read.
   public func diagnoseFindings() async throws -> [DiagnosticFinding] {
-    DiagnoseParser.parse(try await run(["diagnose"], mergeStderr: true))
+    let environment = diagnoseEnvironment(inheriting: ProcessInfo.processInfo.environment)
+    return DiagnoseParser.parse(
+      try await run(["diagnose"], mergeStderr: true, environment: environment))
+  }
+
+  func diagnoseEnvironment(inheriting inherited: [String: String]) -> [String: String] {
+    var environment = inherited
+    let prefix = executableURL.deletingLastPathComponent().deletingLastPathComponent()
+    let directories = ["bin", "sbin"].map { prefix.appendingPathComponent($0).path }
+    let existing = inherited["PATH"] ?? ""
+    let entries = existing.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+    let missing = directories.filter { !entries.contains($0) }
+    environment["PATH"] = ([existing].filter { !$0.isEmpty } + missing).joined(separator: ":")
+    return environment
   }
 
   /// Opens Terminal running `port reclaim`, which is interactive and asks
@@ -564,10 +577,12 @@ public struct PortClient: Sendable {
 
   /// Runs `port` and returns its output. Cancelling the calling task
   /// terminates the process and throws `CancellationError`.
-  func run(_ arguments: [String], mergeStderr: Bool = false) async throws -> String {
+  func run(
+    _ arguments: [String], mergeStderr: Bool = false, environment: [String: String]? = nil
+  ) async throws -> String {
     guard isAvailable else { throw PortClientError.notInstalled(executableURL.path) }
     let result = try await ChildProcess.run(
-      executableURL, arguments: arguments, mergeStderr: mergeStderr)
+      executableURL, arguments: arguments, mergeStderr: mergeStderr, environment: environment)
     guard result.status == 0 else {
       throw PortClientError.commandFailed(
         status: result.status, stderr: String(decoding: result.stderr, as: UTF8.self))

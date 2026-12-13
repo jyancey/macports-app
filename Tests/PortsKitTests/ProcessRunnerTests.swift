@@ -15,11 +15,13 @@ import Testing
     let directory: URL
     let client: PortClient
 
-    init(_ body: String) throws {
+    init(_ body: String, inBin: Bool = false) throws {
       directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("ports-app-tests-\(UUID().uuidString)", isDirectory: true)
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      let url = directory.appendingPathComponent("port")
+      let bin = inBin ? directory.appendingPathComponent("bin") : directory
+      if inBin { try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true) }
+      let url = bin.appendingPathComponent("port")
       try ("#!/bin/sh\n" + body + "\n").write(to: url, atomically: true, encoding: .utf8)
       try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
       client = PortClient(executablePath: url.path, verbose: false)
@@ -70,6 +72,32 @@ import Testing
     defer { script.remove() }
     let output = try await script.client.run([], mergeStderr: true)
     #expect(output.contains("out\n") && output.contains("err\n"))
+  }
+
+  @Test func diagnoseAddsConfiguredPrefixOnlyToItsOwnEnvironment() async throws {
+    let script = try Script("printf 'Warning: %s\\n' \"$PATH\" >&2", inBin: true)
+    defer { script.remove() }
+    let inheritedPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
+    let findings = try await script.client.diagnoseFindings()
+    let expected = [inheritedPath, script.path("bin"), script.path("sbin")]
+      .filter { !$0.isEmpty }.joined(separator: ":")
+    #expect(findings.count == 1)
+    #expect(findings.first?.message == expected)
+    let ordinaryOutput = try await script.client.run([], mergeStderr: true)
+    #expect(ordinaryOutput == "Warning: \(inheritedPath)\n")
+  }
+
+  @Test func diagnoseEnvironmentPreservesVariablesAndAvoidsDuplicatePaths() throws {
+    let script = try Script("", inBin: true)
+    defer { script.remove() }
+    let bin = script.path("bin")
+    let sbin = script.path("sbin")
+    let environment = script.client.diagnoseEnvironment(
+      inheriting: ["PATH": "/usr/bin:\(bin)", "OTHER": "value"])
+    #expect(environment["PATH"] == "/usr/bin:\(bin):\(sbin)")
+    #expect(environment["OTHER"] == "value")
+    #expect(script.client.diagnoseEnvironment(inheriting: [:])["PATH"] == "\(bin):\(sbin)")
+    #expect(script.client.diagnoseEnvironment(inheriting: ["PATH": ""])["PATH"] == "\(bin):\(sbin)")
   }
 
   /// Filling the stderr pipe before writing stdout deadlocks a reader that only drains stdout.
