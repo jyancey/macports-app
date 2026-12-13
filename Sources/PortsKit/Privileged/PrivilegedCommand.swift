@@ -125,7 +125,7 @@ public struct PrivilegedCommand: Codable, Sendable, Equatable {
       guard arguments.count == 3, arguments[0] == "--set", isName(arguments[1]),
         isName(arguments[2])
       else { throw reject(arguments.joined(separator: " ")) }
-    case "selfupdate", "sync":
+    case "selfupdate", "sync", "reclaim":
       guard arguments.isEmpty else { throw reject(arguments.joined(separator: " ")) }
     default:
       throw Invalid.unknownVerb(verb)

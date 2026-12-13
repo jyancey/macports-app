@@ -17,7 +17,7 @@ Features include:
 - See how much disk space each installed version uses (a sortable Size column, read from the registry's file lists), with totals in the Installed and Inactive headers.
 - Filter the Installed tab to leaf ports, the ones no other installed port depends on and that are safe to remove.
 - Clean a port's work directory and downloaded distfiles from its detail pane or context menu, or clean every installed port at once from Settings → Health.
-- Run `port diagnose`, check registry integrity, and launch `port reclaim` in Terminal. Diagnose includes the configured MacPorts `bin` and `sbin` directories in its own PATH; it does not check your shell's PATH.
+- Run `port diagnose`, check registry integrity, and reclaim disk space. Reclaim runs `port -N reclaim` after one confirmation and removes unneeded ports and files without further questions; Reclaim in Terminal offers individual choices. Diagnose includes the configured MacPorts `bin` and `sbin` directories in its own PATH; it does not check your shell's PATH.
 - See when the ports tree was last synced under the Available and Outdated lists, with a warning and a Sync Now button when it is more than a week old.
 - Show the number of outdated ports on the Dock icon, and optionally get a notification when a sync finds new updates (both set in Settings → General; notifications need the packaged app).
 - Check GitHub's public releases list for a new version of the app once a day or from the app menu (Check for Updates…), with an option to include pre-releases. Updates are not installed automatically: View Release opens the download page. The daily check can be turned off in Settings → General.
@@ -115,11 +115,11 @@ Installs, upgrades, removals and the other commands that change MacPorts need ro
 The helper only works in a build signed by the team named in `HelperConstants` (`Sources/PortsKit/Privileged/PrivilegedCommand.swift`), and the app's bundle identifier is `io.indegree.MacPortsApp`. Release builds from the workflow are ad hoc signed, so they use the password prompt. To build and try the helper locally:
 
 ```sh
-SIGN_IDENTITY="Developer ID Application: Your Name (8Z24F9PX5J)" scripts/package.sh
+make release
 cp -R dist/MacPortsApp.app /Applications/    # then open it, and install the helper in Settings
 ```
 
-An "Apple Development" identity of the same team works for testing. The helper logs to the unified log under the subsystem `io.indegree.MacPortsApp.helper`.
+`make release` selects a valid Apple Development or Developer ID Application identity for that team and fails if none or multiple are available. When multiple identities match, select one with `make release SIGN_IDENTITY="<identity or certificate SHA-1>"`. `make build` and `make run` use SwiftPM and do not produce a signed app bundle for the helper. The helper logs to the unified log under the subsystem `io.indegree.MacPortsApp.helper`.
 
 ## App icon
 
@@ -134,11 +134,12 @@ The About panel and the empty state show the app icon (`Sources/PortsApp/Resourc
 ## Build and run
 
 ```sh
-swift run MacPortsApp
-swift test
+make build
+make test
+make run
 ```
 
-Or open `Package.swift` in Xcode and run the `MacPortsApp` scheme.
+Run `make help` for all targets, or `make clean` to remove Swift build artifacts. The equivalent `swift` commands still work, as does opening `Package.swift` in Xcode and running the `MacPortsApp` scheme.
 
 ## Layout
 
@@ -155,8 +156,8 @@ CI (`.github/workflows/ci.yml`) builds and tests every push and pull request to 
 
 ## Release package
 
-`scripts/package.sh [version]` builds an Apple Silicon (arm64-only) release `dist/MacPortsApp.app` (ad-hoc signed), a zip
-(`dist/MacPortsApp-<version>.zip`), a disk image (`dist/MacPortsApp-<version>.dmg`, drag to Applications) and an installer (`dist/MacPortsApp-<version>.pkg`, installs to /Applications). To distribute beyond your own machines, sign with a Developer ID and notarize.
+`make release` runs `scripts/package.sh` to build a team-signed Apple Silicon (arm64-only) release `dist/MacPortsApp.app`, a zip
+(`dist/MacPortsApp-<version>.zip`), a disk image (`dist/MacPortsApp-<version>.dmg`, drag to Applications) and an installer (`dist/MacPortsApp-<version>.pkg`, installs to /Applications). It replaces the existing `dist` directory and does not create or publish a Git release. The version defaults to the app's fallback version in `Sources/PortsApp/PortsApp.swift`; use `make release VERSION=0.6.0` to specify one. The script still defaults to ad-hoc signing when invoked directly, as in CI. To distribute beyond your own machines, sign with a Developer ID and notarize.
 
 ### Publishing a release
 
@@ -172,6 +173,6 @@ Without `--notes`, the notes list the commit subjects on `develop` since the las
 
 `release.sh` always branches from `develop`. For a fix to a release that is already out, use a git flow hotfix instead: `git flow hotfix start <version>`, make the fix, bump the fallback version in `Sources/PortsApp/PortsApp.swift`, then `git flow hotfix finish <version> --messagefile notes.md` (the tag message becomes the release notes), and push `main`, `develop` and the tag.
 
-Pushing the tag runs the Release workflow (`.github/workflows/release.yml`). It checks that the tag matches the app's version (`scripts/release-notes.sh`), runs the tests, builds the zip, pkg and dmg with `scripts/package.sh`, and publishes a release with them attached. The tag message's body (or its subject, if there is no body) becomes the release notes. Tags containing a `-`, such as `0.5.0-rc.1`, are published as pre-releases. On GitHub the release is created with `gh`; on Gitea, `scripts/gitea-release.sh` uses the Gitea API. To rebuild an existing release, run the workflow by hand with the tag as input.
+Pushing the tag runs the Release workflow (`.github/workflows/release.yml`). It checks that the local and remote tags point to the checked-out commit and that both fallback versions match the tag (`scripts/release-notes.sh`), runs the tests, builds the zip, pkg and dmg with `scripts/package.sh`, rechecks the tag, and publishes a release with them attached. The tag message's body (or its subject, if there is no body) becomes the release notes. Tags containing a `-`, such as `0.5.0-rc.1`, are published as pre-releases. On GitHub the release is created with `gh`; on Gitea, `scripts/gitea-release.sh` uses the Gitea API. To rebuild an existing release, run the workflow by hand with the tag as input; this replaces the existing release and its assets.
 
 The app icon is generated by `python3 Design/make_icon.py` (needs Pillow) into `Design/AppIcon.icns`, which `package.sh` bundles.

@@ -476,6 +476,11 @@ struct ContentView: View {
         selectionsModel.invalidate()
         configurationModel.invalidate()
         detailCache.removeAll()
+        if activity.lastCompletedName == "reclaim" {
+          Task {
+            await Self.reloadPorts(installed: model, outdated: outdatedModel, cache: detailCache)
+          }
+        }
       }
       .onChange(of: portPath) {
         // A different MacPorts: everything shown came from the old one.
@@ -733,7 +738,9 @@ struct ContentView: View {
       let info = configurationModel.info
     {
       PortsTreeSyncBar(status: info.syncStatus(), isBusy: activity.isRunning) {
-        MacPortsMaintenance.sync.run(activity: activity, configuration: configurationModel)
+        Task {
+          await MacPortsMaintenance.sync.run(activity: activity, configuration: configurationModel)
+        }
       }
     }
   }

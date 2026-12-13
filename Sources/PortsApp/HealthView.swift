@@ -176,6 +176,12 @@ struct HealthView: View {
       }
 
       Section {
+        Button("Reclaim", systemImage: "externaldrive.badge.minus") {
+          Task {
+            await MacPortsMaintenance.reclaim.run(activity: activity, configuration: configuration)
+          }
+        }
+        .disabled(activity.isRunning)
         Button("Reclaim in Terminal", systemImage: "externaldrive.badge.minus") {
           Task { await model.reclaimInTerminal() }
         }
@@ -191,8 +197,8 @@ struct HealthView: View {
         Text("Reclaim disk space")
       } footer: {
         Text(
-          "Reclaim opens Terminal and runs sudo port reclaim. It lists inactive ports, unneeded unrequested ports "
-            + "and old distfiles, and asks what to remove. Nothing is deleted until you choose. "
+          "Reclaim removes unneeded ports and files after one confirmation, without further questions. "
+            + "Reclaim in Terminal asks separately what to remove. "
             + "Clean All Build Files deletes the work directories, downloaded distfiles and logs of every "
             + "installed port; installed software is not touched."
         )

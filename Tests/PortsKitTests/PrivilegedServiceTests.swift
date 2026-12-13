@@ -73,10 +73,20 @@ final class Collected: Sendable {
 
   @Test func refusesWithoutRunningAnythingWhenARequestIsNotAllowed() async {
     let output = Collected()
-    let result = await service().run(id: "1", command: command("reclaim")) { output.add($0) }
+    let result = await service().run(id: "1", command: command("reclaim", "--disable-reminders")) {
+      output.add($0)
+    }
     #expect(result.kind == .rejected)
     #expect(result.message.contains("reclaim"))
     #expect(output.value.isEmpty)
+    try? FileManager.default.removeItem(at: directory)
+  }
+
+  @Test func runsReclaimNoninteractively() async {
+    let output = Collected()
+    let result = await service().run(id: "1", command: command("reclaim")) { output.add($0) }
+    #expect(result == PrivilegedResult(kind: .finished, status: 0))
+    #expect(output.value == "args: -N reclaim\n")
     try? FileManager.default.removeItem(at: directory)
   }
 

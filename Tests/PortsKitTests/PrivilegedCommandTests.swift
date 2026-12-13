@@ -75,15 +75,18 @@ import Testing
     #expect(rejects(command("select", "--set", "py thon", "none")))
   }
 
-  @Test func syncAndSelfupdateTakeNothing() {
+  @Test func maintenanceCommandsTakeNothing() throws {
     #expect(!rejects(command("sync")))
     #expect(!rejects(command("selfupdate")))
     #expect(rejects(command("sync", "--force")))
     #expect(rejects(command("selfupdate", "--nosync")))
+    #expect(try command("reclaim").portArguments() == ["-N", "reclaim"])
+    #expect(rejects(command("reclaim", "--disable-reminders")))
+    #expect(rejects(command("reclaim", "inactive")))
   }
 
   @Test func otherVerbsAreRefused() {
-    for verb in ["", "reclaim", "load", "-f", "install;rm", "dont-know", "INSTALL", "diagnose"] {
+    for verb in ["", "load", "-f", "install;rm", "dont-know", "INSTALL", "diagnose"] {
       #expect(rejects(command(verb)), "\(verb)")
     }
     #expect(throws: PrivilegedCommand.Invalid.unknownVerb("load")) {

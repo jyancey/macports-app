@@ -3,6 +3,7 @@
 // Created by John Yancey on 06/12/2024.
 // Copyright © 2026 John Yancey. All rights reserved.
 //
+import AppKit
 import PortsKit
 import SwiftUI
 
@@ -51,16 +52,18 @@ final class ConfigurationModel {
   }
 }
 
-/// `port selfupdate` and `port sync`, offered in the MacPorts menu and the
+/// Maintenance commands offered in the MacPorts menu and the
 /// MacPorts settings pane.
 enum MacPortsMaintenance: CaseIterable {
   case selfupdate
   case sync
+  case reclaim
 
   var title: String {
     switch self {
     case .selfupdate: "Self-update"
     case .sync: "Sync"
+    case .reclaim: "Reclaim"
     }
   }
 
@@ -68,6 +71,7 @@ enum MacPortsMaintenance: CaseIterable {
     switch self {
     case .selfupdate: "arrow.triangle.2.circlepath"
     case .sync: "arrow.down.circle"
+    case .reclaim: "externaldrive.badge.minus"
     }
   }
 
@@ -75,25 +79,53 @@ enum MacPortsMaintenance: CaseIterable {
     switch self {
     case .selfupdate: "Upgrade MacPorts and refresh the ports tree"
     case .sync: "Refresh the ports tree without upgrading MacPorts"
+    case .reclaim: "Remove unneeded ports and files"
     }
   }
 
   /// Runs the command in the Activity log, then rereads the MacPorts facts.
   @MainActor
-  func run(activity: ActivityLog, configuration: ConfigurationModel) {
-    Task {
-      switch self {
-      case .selfupdate:
-        await activity.run("sudo port selfupdate", name: "selfupdate") { out in
-          try await PortClient().selfupdate(onOutput: out)
-        }
-      case .sync:
-        await activity.run("sudo port sync", name: "sync") { out in
-          try await PortClient().sync(onOutput: out)
-        }
-      }
-      await configuration.load()
+  func run(
+    activity: ActivityLog, configuration: ConfigurationModel,
+    confirmReclaim: () -> Bool = { MacPortsMaintenance.confirmReclaim() },
+    reclaim: @Sendable (@escaping @MainActor @Sendable (String) -> Void) async throws -> Void = {
+      try await PortClient().reclaim(onOutput: $0)
     }
+  ) async {
+    guard !activity.isRunning else { return }
+    if self == .reclaim, !confirmReclaim() { return }
+    guard !activity.isRunning else { return }
+    switch self {
+    case .selfupdate:
+      await activity.run("sudo port selfupdate", name: "selfupdate") { out in
+        try await PortClient().selfupdate(onOutput: out)
+      }
+    case .sync:
+      await activity.run("sudo port sync", name: "sync") { out in
+        try await PortClient().sync(onOutput: out)
+      }
+    case .reclaim:
+      await activity.run("sudo port -N reclaim", name: "reclaim") { out in
+        try await reclaim(out)
+      }
+    }
+    await configuration.load()
+  }
+
+  @MainActor
+  private static func confirmReclaim() -> Bool {
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = "Reclaim disk space?"
+    alert.informativeText =
+      "MacPorts may uninstall unneeded unrequested and inactive ports, and delete unused "
+        + "distfiles, build directories, ccache contents and old registry snapshots. "
+        + "It may also change reclaim reminders. There will be no further confirmations. "
+        + "Administrator authorization will be requested."
+    alert.addButton(withTitle: "Cancel")
+    let reclaim = alert.addButton(withTitle: "Reclaim")
+    reclaim.keyEquivalent = ""
+    return alert.runModal() == .alertSecondButtonReturn
   }
 }
 
@@ -128,18 +160,19 @@ struct MacPortsSettingsView: View {
         HStack {
           ForEach(MacPortsMaintenance.allCases, id: \.self) { task in
             Button(task.title, systemImage: task.systemImage) {
-              task.run(activity: activity, configuration: model)
+              Task { await task.run(activity: activity, configuration: model) }
             }
             .help(task.help)
           }
         }
         .disabled(activity.isRunning)
       } header: {
-        Text("Update")
+        Text("Maintenance")
       } footer: {
         Text(
           "Self-update upgrades MacPorts itself and refreshes the ports tree; Sync only refreshes "
-            + "the ports tree. Output appears in the main window's Activity pane.")
+            + "the ports tree. Reclaim removes unneeded ports and files after one confirmation. "
+            + "Output appears in the main window's Activity pane.")
       }
       if let info {
         Section("Sources") {

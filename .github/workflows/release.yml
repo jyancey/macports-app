@@ -51,6 +51,7 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
                   flags=()
                   [[ "$TAG" == *-* ]] && flags+=(--prerelease)
                   # Replace a release left by an earlier run of this tag.
@@ -91,5 +92,6 @@ jobs:
                   TOKEN: ${{ github.token }}
               # A block scalar, so the line continuation reaches bash intact.
               run: |
+                  scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
                   scripts/gitea-release.sh "$API" "$TOKEN" "$TAG" "$RUNNER_TEMP/notes.md" \
                       dist/MacPortsApp-*.zip dist/MacPortsApp-*.pkg dist/MacPortsApp-*.dmg
