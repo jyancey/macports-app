@@ -65,15 +65,16 @@ jobs:
         runs-on: macos-arm64
 
         steps:
+            # Node is needed by checkout, before the build tools are run.
+            - name: Add Node and system tools to PATH
+              run: |
+                  echo /opt/local/bin >> "$GITHUB_PATH"
+                  echo /sbin >> "$GITHUB_PATH"
+                  echo /bin >> "$GITHUB_PATH"
+
             - uses: actions/checkout@v7
               with:
                   ref: refs/tags/${{ env.TAG }}
-
-            # The runner's launchd PATH leaves out /bin and /sbin (see ci.yml).
-            - name: Add /bin and /sbin to PATH
-              run: |
-                  echo /sbin >> "$GITHUB_PATH"
-                  echo /bin >> "$GITHUB_PATH"
 
             - name: Check the version and write the release notes
               run: scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
