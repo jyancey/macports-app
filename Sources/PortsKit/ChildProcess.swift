@@ -33,12 +33,14 @@ final class ChildProcess: Sendable {
   /// the calling task does not stop the process (used for privileged commands,
   /// where terminating `osascript` would leave the root shell running anyway).
   static func run(
-    _ url: URL, arguments: [String], mergeStderr: Bool = false, terminateOnCancel: Bool = true
+    _ url: URL, arguments: [String], mergeStderr: Bool = false, terminateOnCancel: Bool = true,
+    environment: [String: String]? = nil
   ) async throws -> ProcessOutput {
     let child = ChildProcess()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
-        child.start(url, arguments: arguments, mergeStderr: mergeStderr, continuation)
+        child.start(
+          url, arguments: arguments, mergeStderr: mergeStderr, environment: environment, continuation)
       }
     } onCancel: {
       if terminateOnCancel { child.cancel() }
@@ -47,11 +49,13 @@ final class ChildProcess: Sendable {
 
   private func start(
     _ url: URL, arguments: [String], mergeStderr: Bool,
+    environment: [String: String]?,
     _ continuation: CheckedContinuation<ProcessOutput, any Error>
   ) {
     let process = Process()
     process.executableURL = url
     process.arguments = arguments
+    if let environment { process.environment = environment }
     process.standardInput = FileHandle.nullDevice
     let out = Pipe()
     let err = mergeStderr ? out : Pipe()
