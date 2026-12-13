@@ -83,7 +83,9 @@ struct AppCommands: Commands {
     }
     CommandMenu("MacPorts") {
       ForEach(MacPortsMaintenance.allCases, id: \.self) { task in
-        Button(task.title) { task.run(activity: activity, configuration: configuration) }
+        Button(task.title) {
+          Task { await task.run(activity: activity, configuration: configuration) }
+        }
           .disabled(activity.isRunning)
       }
     }

@@ -308,6 +308,65 @@ extension Gates {
   }
 }
 
+@MainActor
+@Suite struct ReclaimMaintenanceTests {
+  struct Failure: Error {}
+
+  @Test func cancellingConfirmationDoesNotStartReclaim() async {
+    let log = ActivityLog()
+    let configuration = ConfigurationModel(fetch: { throw Failure() })
+    let count = Counter()
+    await MacPortsMaintenance.reclaim.run(
+      activity: log, configuration: configuration, confirmReclaim: { false },
+      reclaim: { _ in count.value += 1 })
+    #expect(count.value == 0)
+    #expect(log.isEmpty)
+    #expect(configuration.failure == nil)
+  }
+
+  @Test func confirmedReclaimRunsInActivityAndRefreshesConfiguration() async {
+    let log = ActivityLog()
+    let configuration = ConfigurationModel(fetch: { throw Failure() })
+    let count = Counter()
+    await MacPortsMaintenance.reclaim.run(
+      activity: log, configuration: configuration, confirmReclaim: { true },
+      reclaim: { out in
+        count.value += 1
+        await out("reclaim output\n")
+      })
+    #expect(count.value == 1)
+    #expect(log.chunks.joined().contains("$ sudo port -N reclaim\nreclaim output\n"))
+    #expect(log.lastCompletedName == "reclaim")
+    #expect(!log.lastRunFailed)
+    #expect(configuration.failure != nil)
+  }
+
+  @Test func reclaimFailureIsReportedInActivity() async {
+    let log = ActivityLog()
+    let configuration = ConfigurationModel(fetch: { throw Failure() })
+    await MacPortsMaintenance.reclaim.run(
+      activity: log, configuration: configuration, confirmReclaim: { true },
+      reclaim: { _ in throw Failure() })
+    #expect(log.lastRunFailed)
+  }
+
+  @Test func reclaimDoesNotPromptOrRunWhileBusy() async throws {
+    let log = ActivityLog()
+    let configuration = ConfigurationModel(fetch: { throw Failure() })
+    let gates = Gates()
+    let count = Counter()
+    let busy = Task { await log.run("busy", name: "busy") { _ in try await gates.pass("busy") } }
+    #expect(try await until { log.isRunning })
+    await MacPortsMaintenance.reclaim.run(
+      activity: log, configuration: configuration,
+      confirmReclaim: { count.value += 1; return true },
+      reclaim: { _ in count.value += 1 })
+    #expect(count.value == 0)
+    await gates.open("busy")
+    _ = await busy.value
+  }
+}
+
 final class Counter: @unchecked Sendable { var value = 0 }
 
 @MainActor

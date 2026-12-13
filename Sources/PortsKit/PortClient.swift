@@ -332,6 +332,11 @@ public struct PortClient: Sendable {
       ])
   }
 
+  /// Runs reclaim without further prompts. The caller must confirm its effects first.
+  public func reclaim(onOutput: @escaping @MainActor @Sendable (String) -> Void) async throws {
+    try await runStreaming(action: "reclaim", arguments: "", onOutput: onOutput)
+  }
+
   /// Updates MacPorts itself and syncs the ports tree (`port selfupdate`).
   public func selfupdate(onOutput: @escaping @MainActor @Sendable (String) -> Void) async throws {
     try await runStreaming(action: "selfupdate", arguments: "", onOutput: onOutput)

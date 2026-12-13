@@ -87,6 +87,7 @@ final class FakeHelper: PrivilegedHelper, @unchecked Sendable {
     try await client.setSelection(group: "python", option: "python312", onOutput: out)
     try await client.selfupdate(onOutput: out)
     try await client.sync(onOutput: out)
+    try await client.reclaim(onOutput: out)
 
     let sent = helper.commands.map { ($0.verb, $0.arguments) }
     let expected: [(String, [String])] = [
@@ -94,7 +95,7 @@ final class FakeHelper: PrivilegedHelper, @unchecked Sendable {
       ("uninstall", ["inactive"]), ("uninstall", ["zlib", "@1.3_1+universal"]),
       ("activate", ["zlib", "@1.3_1+universal"]), ("clean", ["--all", "zlib"]),
       ("clean", ["--all", "installed"]), ("select", ["--set", "python", "python312"]),
-      ("selfupdate", []), ("sync", []),
+      ("selfupdate", []), ("sync", []), ("reclaim", []),
     ]
     #expect(sent.count == expected.count)
     for (got, want) in zip(sent, expected) {
