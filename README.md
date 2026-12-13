@@ -115,11 +115,11 @@ Installs, upgrades, removals and the other commands that change MacPorts need ro
 The helper only works in a build signed by the team named in `HelperConstants` (`Sources/PortsKit/Privileged/PrivilegedCommand.swift`), and the app's bundle identifier is `io.indegree.MacPortsApp`. Release builds from the workflow are ad hoc signed, so they use the password prompt. To build and try the helper locally:
 
 ```sh
-SIGN_IDENTITY="Developer ID Application: Your Name (8Z24F9PX5J)" scripts/package.sh
+make release
 cp -R dist/MacPortsApp.app /Applications/    # then open it, and install the helper in Settings
 ```
 
-An "Apple Development" identity of the same team works for testing. The helper logs to the unified log under the subsystem `io.indegree.MacPortsApp.helper`.
+`make release` selects a valid Apple Development or Developer ID Application identity for that team and fails if none or multiple are available. When multiple identities match, select one with `make release SIGN_IDENTITY="<identity or certificate SHA-1>"`. `make build` and `make run` use SwiftPM and do not produce a signed app bundle for the helper. The helper logs to the unified log under the subsystem `io.indegree.MacPortsApp.helper`.
 
 ## App icon
 
@@ -134,11 +134,12 @@ The About panel and the empty state show the app icon (`Sources/PortsApp/Resourc
 ## Build and run
 
 ```sh
-swift run MacPortsApp
-swift test
+make build
+make test
+make run
 ```
 
-Or open `Package.swift` in Xcode and run the `MacPortsApp` scheme.
+Run `make help` for all targets, or `make clean` to remove Swift build artifacts. The equivalent `swift` commands still work, as does opening `Package.swift` in Xcode and running the `MacPortsApp` scheme.
 
 ## Layout
 
@@ -155,8 +156,8 @@ CI (`.github/workflows/ci.yml`) builds and tests every push and pull request to 
 
 ## Release package
 
-`scripts/package.sh [version]` builds an Apple Silicon (arm64-only) release `dist/MacPortsApp.app` (ad-hoc signed), a zip
-(`dist/MacPortsApp-<version>.zip`), a disk image (`dist/MacPortsApp-<version>.dmg`, drag to Applications) and an installer (`dist/MacPortsApp-<version>.pkg`, installs to /Applications). To distribute beyond your own machines, sign with a Developer ID and notarize.
+`make release` runs `scripts/package.sh` to build a team-signed Apple Silicon (arm64-only) release `dist/MacPortsApp.app`, a zip
+(`dist/MacPortsApp-<version>.zip`), a disk image (`dist/MacPortsApp-<version>.dmg`, drag to Applications) and an installer (`dist/MacPortsApp-<version>.pkg`, installs to /Applications). It replaces the existing `dist` directory and does not create or publish a Git release. The version defaults to the latest Git tag; use `make release VERSION=0.6.0` to specify one. The script still defaults to ad-hoc signing when invoked directly, as in CI. To distribute beyond your own machines, sign with a Developer ID and notarize.
 
 ### Publishing a release
 
