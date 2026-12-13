@@ -62,7 +62,7 @@ final class Export: NSObject, PrivilegedHelperProtocol {
     let sink = Sink(output)
     let id = scoped(requestID)
     activity.commandStarted()
-    Task {
+    Task.detached { @Sendable in
       defer { activity.commandEnded() }
       let result: PrivilegedResult
       if let decoded = try? JSONDecoder().decode(PrivilegedCommand.self, from: command) {
