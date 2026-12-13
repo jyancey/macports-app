@@ -167,9 +167,10 @@ public struct PortClient: Sendable {
   }
 
   /// Installs a port, streaming `port`'s output to `onOutput` as it is produced.
-  /// `port install` needs root, so it runs through the standard macOS
-  /// macOS administrator authorization prompt. That prompt can't stream output, so the
-  /// command writes to a private log file that is tailed while it runs.
+  /// `port install` needs root, so it runs in the privileged helper when that
+  /// is set up. Otherwise it runs through the standard macOS administrator
+  /// password prompt, which can't stream output, so the command writes to a
+  /// private log file that is tailed while it runs.
   public func install(
     _ name: String, variantFlags: [String] = [],
     onOutput: @escaping @MainActor @Sendable (String) -> Void
@@ -300,7 +301,20 @@ public struct PortClient: Sendable {
   /// Runs `port diagnose` and returns its findings; warnings arrive on
   /// stderr, so both streams are read.
   public func diagnoseFindings() async throws -> [DiagnosticFinding] {
-    DiagnoseParser.parse(try await run(["diagnose"], mergeStderr: true))
+    let environment = diagnoseEnvironment(inheriting: ProcessInfo.processInfo.environment)
+    return DiagnoseParser.parse(
+      try await run(["diagnose"], mergeStderr: true, environment: environment))
+  }
+
+  func diagnoseEnvironment(inheriting inherited: [String: String]) -> [String: String] {
+    var environment = inherited
+    let prefix = executableURL.deletingLastPathComponent().deletingLastPathComponent()
+    let directories = ["bin", "sbin"].map { prefix.appendingPathComponent($0).path }
+    let existing = inherited["PATH"] ?? ""
+    let entries = existing.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+    let missing = directories.filter { !entries.contains($0) }
+    environment["PATH"] = ([existing].filter { !$0.isEmpty } + missing).joined(separator: ":")
+    return environment
   }
 
   /// Opens Terminal running `port reclaim`, which is interactive and asks
@@ -367,6 +381,23 @@ public struct PortClient: Sendable {
     guard isAvailable else { throw PortClientError.notInstalled(executableURL.path) }
     guard PortClient.isSafePath(executableURL.path) else {
       throw PortClientError.invalidName(executableURL.path)
+    }
+
+    // The privileged helper, when it is set up: no password prompt, and the
+    // output comes back directly. If it can't take the command, the password
+    // prompt below still can.
+    if let helper = PrivilegedBackends.shared.helper {
+      let words = "\(action) \(arguments)".split(separator: " ").map(String.init)
+      let command = PrivilegedCommand(
+        verb: words.first ?? "", arguments: Array(words.dropFirst()), verbose: verbose,
+        portPath: executableURL.path)
+      do {
+        try await helper.run(command, onOutput: onOutput)
+        PrivilegedBackends.shared.lastProblem = nil
+        return
+      } catch let error as PrivilegedHelperUnavailable {
+        PrivilegedBackends.shared.lastProblem = error.reason
+      }
     }
 
     let directory = FileManager.default.temporaryDirectory
@@ -443,11 +474,27 @@ public struct PortClient: Sendable {
     }
   }
 
+  /// `<prefix>/etc/macports/sources.conf` for the prefix `port` is in.
+  var standardSourcesConfPath: String {
+    executableURL.deletingLastPathComponent().deletingLastPathComponent().path
+      + "/etc/macports/sources.conf"
+  }
+
   private func editSources(_ confPath: String, _ transform: (String) throws -> String) async throws
   {
     guard PortClient.isSafePath(confPath) else { throw PortClientError.invalidName(confPath) }
     let current = (try? String(contentsOfFile: confPath, encoding: .utf8)) ?? ""
     let updated = try transform(current)
+    // The helper only writes the standard sources.conf of this installation.
+    if let helper = PrivilegedBackends.shared.helper, confPath == standardSourcesConfPath {
+      do {
+        try await helper.writeSources(updated, portPath: executableURL.path)
+        PrivilegedBackends.shared.lastProblem = nil
+        return
+      } catch let error as PrivilegedHelperUnavailable {
+        PrivilegedBackends.shared.lastProblem = error.reason
+      }
+    }
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("ports-app-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(
@@ -530,10 +577,12 @@ public struct PortClient: Sendable {
 
   /// Runs `port` and returns its output. Cancelling the calling task
   /// terminates the process and throws `CancellationError`.
-  func run(_ arguments: [String], mergeStderr: Bool = false) async throws -> String {
+  func run(
+    _ arguments: [String], mergeStderr: Bool = false, environment: [String: String]? = nil
+  ) async throws -> String {
     guard isAvailable else { throw PortClientError.notInstalled(executableURL.path) }
     let result = try await ChildProcess.run(
-      executableURL, arguments: arguments, mergeStderr: mergeStderr)
+      executableURL, arguments: arguments, mergeStderr: mergeStderr, environment: environment)
     guard result.status == 0 else {
       throw PortClientError.commandFailed(
         status: result.status, stderr: String(decoding: result.stderr, as: UTF8.self))

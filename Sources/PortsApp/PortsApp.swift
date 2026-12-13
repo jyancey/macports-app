@@ -30,9 +30,9 @@ enum AppInfo {
   static let name = "MacPortsApp"
   // Fallback used when run unbundled (`swift run`); packaged builds read Info.plist.
   static let version =
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.2"
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.3"
   static let build =
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0.5.2"
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0.5.3"
   static let author = "John Yancey"
   static let copyright = "© 2026 John Yancey"
 }
@@ -40,12 +40,24 @@ enum AppInfo {
 @main
 struct MacPortsApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-  @State private var activity = ActivityLog()
+  @State private var activity: ActivityLog
   // Shared by every window and the Settings window.
-  @State private var configuration = ConfigurationModel()
-  @State private var health = HealthModel()
-  @State private var appUpdates = AppUpdateModel()
+  @State private var configuration: ConfigurationModel
+  @State private var health: HealthModel
+  @State private var appUpdates: AppUpdateModel
+  // Starts using the privileged helper as soon as the app launches, if it is set up.
+  @State private var helper: HelperModel
   @Environment(\.openWindow) private var openWindow
+
+  init() {
+    // Before the models are made: some read their preferences straight away.
+    SettingsMigration.runForApp()
+    _activity = State(initialValue: ActivityLog())
+    _configuration = State(initialValue: ConfigurationModel())
+    _health = State(initialValue: HealthModel())
+    _appUpdates = State(initialValue: AppUpdateModel())
+    _helper = State(initialValue: HelperModel())
+  }
 
   var body: some Scene {
     WindowGroup {
@@ -80,6 +92,7 @@ struct MacPortsApp: App {
       SettingsView(configuration: configuration, health: health)
         .environment(activity)
         .environment(appUpdates)
+        .environment(helper)
     }
   }
 
