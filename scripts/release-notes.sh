@@ -17,14 +17,44 @@ VERSION="${TAG#v}"
 
 # The fallback version in PortsApp.swift is what `swift run` shows, so a
 # release whose tag disagrees with it was cut without the version bump.
-if ! grep -q "?? \"${VERSION}\"" Sources/PortsApp/PortsApp.swift; then
-    echo "error: tag ${TAG} doesn't match the version in Sources/PortsApp/PortsApp.swift" >&2
+for key in CFBundleShortVersionString CFBundleVersion; do
+    fallback="$(sed -n "/${key}/s/.*?? \"\([^\"]*\)\".*/\1/p" Sources/PortsApp/PortsApp.swift)"
+    if [[ "$fallback" != "$VERSION" ]]; then
+        echo "error: tag ${TAG} doesn't match ${key} in Sources/PortsApp/PortsApp.swift" >&2
+        exit 1
+    fi
+done
+
+if ! git check-ref-format "refs/tags/${TAG}"; then
+    echo "error: ${TAG} is not a valid tag name" >&2
     exit 1
 fi
 
-# CI checkouts may hold the tag as a plain ref to the commit; fetch the tag
-# object itself so its message is available.
-git fetch --quiet --force origin "refs/tags/${TAG}:refs/tags/${TAG}" 2>/dev/null || true
+# Check both the local tag and its remote counterpart against the checkout.
+tag_object="$(git rev-parse --verify "refs/tags/${TAG}")"
+tag_commit="$(git rev-parse --verify "refs/tags/${TAG}^{commit}")"
+head_commit="$(git rev-parse --verify 'HEAD^{commit}')"
+if [[ "$tag_commit" != "$head_commit" ]]; then
+    echo "error: tag ${TAG} does not point to the checked-out commit" >&2
+    exit 1
+fi
+if ! remote_refs="$(git ls-remote --exit-code origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"; then
+    echo "error: could not read remote tag ${TAG} from origin" >&2
+    exit 1
+fi
+remote_tag="$(printf '%s\n' "$remote_refs" | awk -v ref="refs/tags/${TAG}" '$2 == ref { print $1 }')"
+if [[ "$remote_tag" != "$tag_object" ]]; then
+    echo "error: remote tag ${TAG} differs from the checked-out tag" >&2
+    exit 1
+fi
+remote_commit="$(printf '%s\n' "$remote_refs" | awk -v ref="refs/tags/${TAG}^{}" '$2 == ref { print $1 }')"
+if [[ -z "$remote_commit" ]]; then
+    remote_commit="$(printf '%s\n' "$remote_refs" | awk -v ref="refs/tags/${TAG}" '$2 == ref { print $1 }')"
+fi
+if [[ "$remote_commit" != "$head_commit" ]]; then
+    echo "error: remote tag ${TAG} does not point to the checked-out commit" >&2
+    exit 1
+fi
 
 if [[ "$(git cat-file -t "refs/tags/${TAG}")" != "tag" ]]; then
     echo "Release ${VERSION}"

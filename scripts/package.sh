@@ -7,7 +7,7 @@
 # Usage:
 #  scripts/package.sh [version]
 #
-#  (defaults to the latest git tag, or 0.1.0)
+#  (defaults to the app's fallback version in Sources/PortsApp/PortsApp.swift)
 #
 # Signing: by default the app is signed ad hoc, which runs anywhere but can't
 # install the privileged helper (macOS only lets an app signed by the
@@ -24,8 +24,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null || echo 0.1.0)}"
+VERSION="${1:-}"
+if [[ -z "$VERSION" ]]; then
+    VERSION="$(sed -n 's/.*CFBundleShortVersionString.*?? "\([^"]*\)".*/\1/p' Sources/PortsApp/PortsApp.swift)"
+    if [[ -z "$VERSION" || "$VERSION" == *$'\n'* ]]; then
+        echo "Could not determine the app's fallback version in Sources/PortsApp/PortsApp.swift." >&2
+        exit 1
+    fi
+fi
 VERSION="${VERSION#v}"
+echo "Packaging MacPortsApp version $VERSION"
 APP="dist/MacPortsApp.app"
 APP_ID="io.indegree.MacPortsApp"
 HELPER_ID="io.indegree.MacPortsApp.helper"
