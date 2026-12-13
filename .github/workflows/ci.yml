@@ -56,14 +56,14 @@ jobs:
         runs-on: macos-arm64
 
         steps:
-            - uses: actions/checkout@v7
-
-            # The runner's launchd PATH leaves out /bin and /sbin, and the
-            # process tests' stand-in scripts need sleep and sh from there.
-            - name: Add /bin and /sbin to PATH
+            # The host runner needs Node for checkout and system tools for tests.
+            - name: Add Node and system tools to PATH
               run: |
+                  echo /opt/local/bin >> "$GITHUB_PATH"
                   echo /sbin >> "$GITHUB_PATH"
                   echo /bin >> "$GITHUB_PATH"
+
+            - uses: actions/checkout@v7
 
             - name: Print Swift version
               run: swift --version
